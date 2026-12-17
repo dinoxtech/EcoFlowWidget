@@ -1,0 +1,9 @@
+/target
+/dist
+config.json
+history.csv
+history.html
+pos.json
+dump.json
+energy.json
+widget.log

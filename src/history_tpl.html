@@ -1,0 +1,64 @@
+<!DOCTYPE html><html lang="uk"><head><meta charset="utf-8"><title>EcoFlow — історія</title>
+<style>
+body{margin:0;background:#1e1f24;color:#f0f0f0;font:14px "Segoe UI",sans-serif;padding:24px 32px}
+h1{font-size:20px;font-weight:600;margin:0 0 4px}.sub{color:#8a8d96;margin-bottom:18px}
+.bar{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+button{background:#2a2c33;color:#f0f0f0;border:1px solid #3a3c44;border-radius:6px;padding:6px 14px;cursor:pointer;font:inherit}
+button.on{background:#3ecf6e;color:#111;border-color:#3ecf6e}
+.card{background:#24262c;border:1px solid #3a3c44;border-radius:10px;padding:16px;margin-bottom:16px}
+.card h2{font-size:14px;font-weight:600;margin:0 0 10px;color:#c9cbd2}
+canvas{width:100%;height:220px;display:block}
+.legend{display:flex;gap:18px;color:#8a8d96;font-size:12px;margin-top:8px}.legend i{display:inline-block;width:12px;height:3px;margin-right:6px;vertical-align:middle}
+.stats{display:flex;gap:28px;flex-wrap:wrap}.stats div b{display:block;font-size:18px;font-weight:600}.stats div span{color:#8a8d96;font-size:12px}
+.empty{color:#8a8d96;padding:40px 0;text-align:center}
+</style></head><body>
+<h1>Історія EcoFlow</h1><div class="sub">Записує віджет раз на хвилину, поки він запущений.</div>
+<div class="bar" id="devs"></div><div class="bar" id="ranges"></div>
+<div id="out"></div>
+<script>
+const P=/*DATA*/null;
+const RANGES=[["6 год",6],["24 год",24],["7 днів",168],["30 днів",720],["усе",1e9]];
+let sn=Object.keys(P.data)[0], hours=24;
+const C={soc:"#3ecf6e",win:"#4aa3ff",wout:"#e8b83a",sun:"#ff7a45",off:"rgba(229,72,77,.18)"};
+function btns(id,items,cur,set){const b=document.getElementById(id);b.innerHTML="";items.forEach(([l,v])=>{const e=document.createElement("button");e.textContent=l;if(v===cur)e.className="on";e.onclick=()=>{set(v);draw()};b.appendChild(e)})}
+function fmtT(t,span){const d=new Date(t*1000);return span>48*3600?d.toLocaleDateString("uk",{day:"2-digit",month:"2-digit"})+" "+d.toLocaleTimeString("uk",{hour:"2-digit",minute:"2-digit"}):d.toLocaleTimeString("uk",{hour:"2-digit",minute:"2-digit"})}
+function dur(s){const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h?`${h} год ${m} хв`:`${m} хв`}
+function chart(cv,rows,series,maxY,unit){
+  const dpr=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext("2d");g.scale(dpr,dpr);
+  const L=48,R=10,T=8,B=24,t0=rows[0][0],t1=rows[rows.length-1][0]||t0+1,span=Math.max(t1-t0,1);
+  const X=t=>L+(t-t0)/span*(W-L-R),Y=v=>T+(1-v/maxY)*(H-T-B);
+  // outages
+  g.fillStyle=C.off;for(let i=0;i<rows.length-1;i++)if(rows[i][4]===0)g.fillRect(X(rows[i][0]),T,X(rows[i+1][0])-X(rows[i][0])+1,H-T-B);
+  g.strokeStyle="#3a3c44";g.fillStyle="#8a8d96";g.font="11px Segoe UI";g.lineWidth=1;
+  for(let k=0;k<=4;k++){const v=maxY*k/4,y=Y(v);g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();g.fillText(Math.round(v)+unit,4,y+4)}
+  for(let k=0;k<=5;k++){const t=t0+span*k/5;g.fillText(fmtT(t,span),Math.min(X(t)-20,W-R-60),H-6)}
+  series.forEach(([idx,col])=>{g.strokeStyle=col;g.lineWidth=1.6;g.beginPath();let gap=false;
+    rows.forEach((r,i)=>{const x=X(r[0]),y=Y(r[idx]);if(i&&r[0]-rows[i-1][0]>600)gap=true;if(i===0||gap){g.moveTo(x,y);gap=false}else g.lineTo(x,y)});g.stroke()});
+}
+function draw(){
+  btns("devs",Object.keys(P.data).map(s=>[P.names[s]||s,s]),sn,v=>sn=v);
+  btns("ranges",RANGES,hours,v=>hours=v);
+  const out=document.getElementById("out");
+  const all=P.data[sn]||[];const now=Date.now()/1000;const rows=all.filter(r=>r[0]>=now-hours*3600);
+  if(rows.length<2){out.innerHTML='<div class="empty">Ще замало даних за цей період. Віджет записує точку раз на хвилину.</div>';return}
+  let off=0,eIn=0,eOut=0,eSun=0,minS=101,maxS=-1;
+  for(let i=1;i<rows.length;i++){const dt=rows[i][0]-rows[i-1][0];if(dt>600)continue;const r=rows[i-1];
+    if(r[4]===0)off+=dt;eIn+=r[2]*dt/3600;eOut+=r[3]*dt/3600;eSun+=r[5]*dt/3600}
+  rows.forEach(r=>{minS=Math.min(minS,r[1]);maxS=Math.max(maxS,r[1])});
+  const maxP=Math.max(100,...rows.map(r=>Math.max(r[2],r[3],r[5])))*1.1;
+  const hasSun=rows.some(r=>r[5]>0);
+  out.innerHTML=`<div class="card stats">
+   <div><b>${minS.toFixed(0)}–${maxS.toFixed(0)}%</b><span>заряд, мін–макс</span></div>
+   <div><b>${(eIn/1000).toFixed(2)} кВт·год</b><span>увійшло</span></div>
+   <div><b>${(eOut/1000).toFixed(2)} кВт·год</b><span>віддано навантаженню</span></div>
+   ${hasSun?`<div><b>${(eSun/1000).toFixed(2)} кВт·год</b><span>від сонця</span></div>`:""}
+   <div><b>${off?dur(off):"—"}</b><span>без мережі</span></div></div>
+  <div class="card"><h2>Заряд, %</h2><canvas id="c1"></canvas>
+   <div class="legend"><span><i style="background:${C.soc}"></i>заряд</span><span><i style="background:${C.off};height:10px"></i>світла не було</span></div></div>
+  <div class="card"><h2>Потужність, W</h2><canvas id="c2"></canvas>
+   <div class="legend"><span><i style="background:${C.win}"></i>вхід</span><span><i style="background:${C.wout}"></i>вихід</span>${hasSun?`<span><i style="background:${C.sun}"></i>сонце</span>`:""}<span><i style="background:${C.off};height:10px"></i>світла не було</span></div></div>`;
+  chart(document.getElementById("c1"),rows,[[1,C.soc]],100,"%");
+  chart(document.getElementById("c2"),rows,[[2,C.win],[3,C.wout]].concat(hasSun?[[5,C.sun]]:[]),maxP,"");
+}
+addEventListener("resize",draw);draw();
+</script></body></html>
