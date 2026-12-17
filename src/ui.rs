@@ -129,6 +129,11 @@ impl App {
             ctl_rx: None, ctl_msg: (String::new(), true, None), sliders: Default::default(), confirm_off: None,
         };
         if !app.cfg.configured() { app.open_settings(); }
+        // restarted after "Save": reopen settings on the same tab
+        else if let Some(t) = std::env::args().skip_while(|a| a != "--settings").nth(1).and_then(|t| t.parse::<u8>().ok()) {
+            app.open_settings();
+            if let Some(f) = app.form.as_mut() { f.tab = t; }
+        }
         app
     }
 
@@ -154,9 +159,9 @@ impl App {
 
     fn size(&self, n: usize) -> egui::Vec2 {
         match self.mode {
-            Mode::Compact => vec2(330.0, 236.0),
+            Mode::Compact => vec2(330.0, 240.0),
             Mode::Menu => vec2(290.0, 246.0),
-            Mode::Overview => vec2(380.0, 54.0 + 156.0 * ((n.max(1) + 2) / 3) as f32 + 160.0),
+            Mode::Overview => vec2(420.0, 54.0 + 156.0 * ((n.max(1) + 2) / 3) as f32 + 160.0),
             Mode::Details(_) => vec2(560.0, self.details_h),
             Mode::Strip => vec2(175.0 * n as f32 + 200.0, 44.0),
             Mode::Outage => vec2(440.0, 330.0),
@@ -318,6 +323,16 @@ fn button(ui: &mut Ui, r: Rect, label: &str, id: &str) -> bool {
     text(ui, r.center(), Align2::CENTER_CENTER, label, font(13.0), FG);
     resp.clicked()
 }
+/// Labelled button with a Fluent icon (history etc.), returns clicked.
+fn icon_button(ui: &mut Ui, r: Rect, ic: &str, label: &str, id: &str) -> bool {
+    let resp = ui.interact(r, ui.id().with(id), Sense::click());
+    let c = if resp.hovered() { Color32::from_rgb(46, 49, 56) } else { CARD };
+    ui.painter().rect_filled(r, CornerRadius::same(8), c);
+    let t = text(ui, pos2(r.min.x + 30.0, r.center().y), Align2::LEFT_CENTER, label, font(12.5), FG);
+    text(ui, pos2(r.min.x + 16.0, r.center().y), Align2::CENTER_CENTER, ic, icon(13.0), FG);
+    let _ = t;
+    resp.clicked()
+}
 fn src_line(v: &View) -> (String, Color32) {
     match v.source {
         Source::Grid => (crate::tf!("⚡ мережа {:.0} В · {:.0} Гц", "⚡ grid {:.0} V · {:.0} Hz", v.ac_in_v.unwrap_or(0.0), v.ac_in_hz.unwrap_or(0.0)), BLUE),
@@ -394,6 +409,12 @@ impl App {
         text(ui, pos2(x, r.min.y + 26.0), Align2::LEFT_CENTER, title, bold(15.0), FG);
         if self.mode != Mode::Settings
             && button(ui, Rect::from_min_size(pos2(r.max.x - 120.0, r.min.y + 12.0), vec2(30.0, 28.0)), "⚙", "gear") { self.open_settings(); }
+        if self.mode != Mode::Settings {
+            let hw = if crate::i18n::en() { 84.0 } else { 92.0 };
+            let hx = r.max.x - 128.0 - hw - if self.mode == Mode::Overview { 38.0 } else { 0.0 };
+            if icon_button(ui, Rect::from_min_size(pos2(hx, r.min.y + 12.0), vec2(hw, 28.0)), crate::platform::ICONS.history,
+                           crate::t!("Історія", "History"), "hist") { history::open(&self.st); }
+        }
         if self.mode != Mode::Settings
             && button(ui, Rect::from_min_size(pos2(r.max.x - 82.0, r.min.y + 12.0), vec2(30.0, 28.0)), "⤡", "mini") { self.mode = Mode::Compact; }
         if button(ui, Rect::from_min_size(pos2(r.max.x - 44.0, r.min.y + 12.0), vec2(30.0, 28.0)), "✕", "close") {
@@ -442,6 +463,8 @@ impl App {
         text(ui, pos2(x0, r.min.y + 30.0), Align2::LEFT_CENTER, &s.name, bold(15.0), FG);
         text(ui, pos2(x1 - 74.0, r.min.y + 30.0), Align2::RIGHT_CENTER, format!("{:.0}%", v.soc), bold(28.0), level(v.soc));
         if button(ui, Rect::from_min_size(pos2(x1 - 66.0, r.min.y + 16.0), vec2(30.0, 28.0)), "⚙", "gear_c") { self.open_settings(); }
+        if icon_button(ui, Rect::from_min_size(pos2(x0, r.min.y + 192.0), vec2(if crate::i18n::en() { 84.0 } else { 92.0 }, 28.0)),
+                       crate::platform::ICONS.history, crate::t!("Історія", "History"), "hist_c") { history::open(&self.st); }
         if button(ui, Rect::from_min_size(pos2(x1 - 28.0, r.min.y + 16.0), vec2(30.0, 28.0)), "⤢", "expand") { self.mode = Mode::Overview; }
         bar(ui, Rect::from_min_max(pos2(x0, r.min.y + 56.0), pos2(x1, r.min.y + 62.0)), v.soc, level(v.soc));
         let (sl, sc) = src_line(&v);
@@ -465,7 +488,7 @@ impl App {
         }
         ui.painter().hline(x0..=x1, r.min.y + 156.0, Stroke::new(1.0, LINE));
         text(ui, pos2(x0, r.min.y + 178.0), Align2::LEFT_CENTER, others_line(st, main), font(12.0), DIM);
-        text(ui, pos2(x0, r.min.y + 206.0), Align2::LEFT_CENTER, crate::t!("⤢ — розгорнути · клацання поза панеллю — сховати", "⤢ — expand · click outside — hide"), font(11.0), Color32::from_rgb(110, 113, 120));
+        text(ui, pos2(x1, r.min.y + 206.0), Align2::RIGHT_CENTER, crate::t!("⤢ — розгорнути", "⤢ — expand"), font(11.0), Color32::from_rgb(110, 113, 120));
     }
 
     fn overview(&mut self, ui: &mut Ui, st: &[Station], r: Rect) {
@@ -475,10 +498,11 @@ impl App {
         }
         let x0 = r.min.x + 16.0;
         let w = r.width() - 32.0;
-        let cw = (w - 20.0) / 3.0;
+        let cols = st.len().clamp(1, 3);
+        let cw = (w - 10.0 * (cols as f32 - 1.0)) / cols as f32;
         let mut y = r.min.y + 54.0;
         for (i, s) in st.iter().enumerate() {
-            let col = i % 3;
+            let col = i % cols;
             if i > 0 && col == 0 { y += 156.0; }
             let cr = Rect::from_min_size(pos2(x0 + col as f32 * (cw + 10.0), y), vec2(cw, 146.0));
             let resp = ui.interact(cr, ui.id().with(("ring", i)), Sense::click());
@@ -486,7 +510,7 @@ impl App {
             let v = model::view(s);
             let on = s.online && !s.q.is_empty();
             let c = cr.center_top() + vec2(0.0, 52.0);
-            ring(ui, c, 36.0, if s.q.is_empty() { 0.0 } else { v.soc }, if on { level(v.soc) } else { DIM }, 7.0);
+            ring(ui, c, if cols == 1 { 40.0 } else { 36.0 }, if s.q.is_empty() { 0.0 } else { v.soc }, if on { level(v.soc) } else { DIM }, 7.0);
             text(ui, c, Align2::CENTER_CENTER, if s.q.is_empty() { "—".to_string() } else { format!("{:.0}%", v.soc) }, bold(20.0), if on { FG } else { DIM });
             text(ui, cr.center_top() + vec2(0.0, 108.0), Align2::CENTER_CENTER, &s.name, bold(12.0), if on { FG } else { DIM });
             let sub = if s.q.is_empty() { if s.error.is_some() { crate::t!("немає доступу", "no access").to_string() } else { "…".to_string() } }
@@ -502,9 +526,9 @@ impl App {
         if let Some(s) = st.get(main) {
             let v = model::view(s);
             let (sl, sc) = src_line(&v);
-            text(ui, pos2(r.max.x - 166.0, r.min.y + 26.0), Align2::RIGHT_CENTER, sl.split('·').next().unwrap_or("").trim(), font(11.0), sc);
             let cr = Rect::from_min_size(pos2(x0, y), vec2(w, 92.0));
             card(ui, cr, CARD);
+            text(ui, cr.right_top() + vec2(-14.0, 18.0), Align2::RIGHT_CENTER, sl.split('·').next().unwrap_or("").trim(), font(12.0), sc);
             text(ui, cr.min + vec2(14.0, 18.0), Align2::LEFT_CENTER, if v.source == Source::None { crate::t!("Світла немає — заряду вистачить на", "Power outage — the charge will last") } else { crate::t!("Якщо зникне світло — вистачить на", "If the power goes out — lasts") }, font(12.0), if v.source == Source::None { RED } else { DIM });
             text(ui, cr.min + vec2(14.0, 48.0), Align2::LEFT_CENTER, fmt_min(v.left_min), bold(26.0), FG);
             text(ui, cr.min + vec2(14.0, 76.0), Align2::LEFT_CENTER, crate::tf!("{} при {:.0} W · {:.1} кВт·год", "{} at {:.0} W · {:.1} kWh", s.name, v.wout, v.wh / 1000.0), font(11.0), DIM);
@@ -1056,7 +1080,26 @@ impl App {
             if c.app_email.is_empty() { c.app_password.clear(); }
             c.save();
             autostart::set(f.auto);
-            if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).spawn(); }
+            // only the look changed (tray icon, language, strip): apply in place, no restart
+            let same_conn = c.access_key == self.cfg.access_key && c.secret_key == self.cfg.secret_key && c.host == self.cfg.host
+                && c.app_email == self.cfg.app_email && f.pw.is_empty()
+                && c.devices.iter().map(|d| (&d.sn, d.hidden)).eq(self.cfg.devices.iter().map(|d| (&d.sn, d.hidden)));
+            if same_conn && self.cfg.configured() {
+                crate::i18n::set(&c.lang);
+                self.cfg = c;
+                self.base = if self.cfg.strip { Mode::Strip } else { Mode::Hidden };
+                self.last_tray.clear();
+                self.preview_cache.clear();
+                // style F uses a second icon: add or remove it
+                let two = self.painter.as_ref().map(|p| p.render(&self.cfg.tray_style, None, Source::Unknown, false).1.is_some()).unwrap_or(false);
+                if two && self.tray_src.is_none() {
+                    self.tray_src = TrayIconBuilder::new().with_tooltip("EcoFlow").with_menu_on_left_click(false).build().ok();
+                } else if !two { self.tray_src = None; }
+                self.open_settings();
+                if let Some(nf) = self.form.as_mut() { nf.tab = f.tab; }
+                return;
+            }
+            if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).args(["--settings", &f.tab.to_string()]).spawn(); }
             std::process::exit(0);
         }
     }

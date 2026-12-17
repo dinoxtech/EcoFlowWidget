@@ -6,6 +6,12 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const REPO: &str = "dinoxtech/EcoFlowWidget";
 
 pub const CHANGES: &[(&str, &str, &[&str])] = &[
+    ("1.1.1", "18.12.2026", &[
+        "Кнопка «Історія» в огляді, деталях і компактній панелі",
+        "Картки станцій в огляді розтягуються на всю ширину",
+        "Значок у треї, мова і смужка застосовуються одразу, без перезапуску віджета",
+        "Після збереження налаштування лишаються відкритими на тій самій вкладці",
+    ]),
     ("1.1.0", "18.12.2026", &[
         "Керування станцією: розетки AC і 12V, межі заряду й розряду, швидкість заряду від мережі",
         "«Сьогодні»: скільки енергії взято з мережі, від сонця і віддано за день",
@@ -32,6 +38,12 @@ pub const CHANGES: &[(&str, &str, &[&str])] = &[
 ];
 
 pub const CHANGES_EN: &[(&str, &str, &[&str])] = &[
+    ("1.1.1", "2026-12-18", &[
+        "“History” button in the overview, details and compact panel",
+        "Station cards in the overview stretch to the full width",
+        "Tray icon, language and strip apply instantly, without restarting the widget",
+        "After saving, settings stay open on the same tab",
+    ]),
     ("1.1.0", "2026-12-18", &[
         "Station control: AC and 12V outputs, charge and discharge limits, AC charging speed",
         "“Today”: energy taken from the grid, from solar and delivered during the day",
